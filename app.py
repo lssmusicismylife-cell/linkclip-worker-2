@@ -6,7 +6,13 @@ from typing import List, Optional
 import subprocess, os, uuid, json, glob, re
 
 app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 os.makedirs("clips", exist_ok=True)
 app.mount("/clips", StaticFiles(directory="clips"), name="clips")
@@ -49,12 +55,14 @@ def parse_vtt(vtt_text: str):
                 break
     return segments
 
+YT_ARGS = ["--no-warnings", "--extractor-args", "youtube:player_client=android,web"]
+
 @app.post("/analyze")
 def analyze(req: AnalyzeRequest):
     job_id = str(uuid.uuid4())[:8]
     out_tmpl = f"clips/{job_id}"
     cmd = [
-        "yt-dlp", "--no-warnings",
+        "yt-dlp", *YT_ARGS,
         "--skip-download", "--write-auto-sub", "--write-sub",
         "--sub-lang", "en", "--sub-format", "vtt",
         "--print-json", "-o", out_tmpl, req.video_url
@@ -96,7 +104,7 @@ def render(req: RenderRequest, request: Request):
         out_video = f"clips/short_{job_id}.mp4"
 
         dl_cmd = [
-            "yt-dlp", "--no-warnings",
+            "yt-dlp", *YT_ARGS,
             "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
             "--download-sections", f"*{c.start_time}-{c.end_time}",
             "-o", raw_video, req.video_url
